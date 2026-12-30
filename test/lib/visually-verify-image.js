@@ -5,9 +5,9 @@ const temp = require('fs-temp').template('%s.png')
 const looksSame = require('looks-same')
 const spawnSync = require('child_process').spawnSync
 const captureWindow = require('capture-window')
-const sizeOf = require('image-size')
 
 const hdiutil = require('../../lib/hdiutil')
+const util = require('../../lib/util')
 
 const toleranceOpts = { tolerance: 20 }
 
@@ -30,21 +30,26 @@ function captureAndVerify (title, expectedPath, cb) {
   captureWindow('Finder', title, function (err, pngPath) {
     if (err) return cb(err)
 
-    const actualSize = sizeOf(pngPath)
-    const expectedSize = sizeOf(expectedPath)
+    util.imageSize(pngPath, function (err, actualSize) {
+      if (err) return cb(err)
 
-    // If the actual size is scaled by two, use the retina image.
-    if (actualSize.width === expectedSize.width * 2 && actualSize.height === expectedSize.height * 2) {
-      expectedPath = expectedPath.replace(/(\.[^.]*)$/, '@2x$1')
-    }
+      util.imageSize(expectedPath, function (err, expectedSize) {
+        if (err) return cb(err)
 
-    looksSame(pngPath, expectedPath, toleranceOpts, function (err1, ok) {
-      fs.unlink(pngPath, function (err2) {
-        if (err1) return cb(err1)
-        if (err2) return cb(err2)
-        if (ok) return cb(null)
+        // If the actual size is scaled by two, use the retina image.
+        if (actualSize.width === expectedSize.width * 2 && actualSize.height === expectedSize.height * 2) {
+          expectedPath = expectedPath.replace(/(\.[^.]*)$/, '@2x$1')
+        }
 
-        cb(Object.assign(new Error('Image looks visually incorrect'), { code: 'VISUALLY_INCORRECT' }))
+        looksSame(pngPath, expectedPath, toleranceOpts, function (err1, ok) {
+          fs.unlink(pngPath, function (err2) {
+            if (err1) return cb(err1)
+            if (err2) return cb(err2)
+            if (ok) return cb(null)
+
+            cb(Object.assign(new Error('Image looks visually incorrect'), { code: 'VISUALLY_INCORRECT' }))
+          })
+        })
       })
     })
   })
